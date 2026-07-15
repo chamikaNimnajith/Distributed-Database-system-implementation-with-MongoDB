@@ -1,0 +1,85 @@
+version: "3.8"
+
+services:
+  node01:
+    image: mongo:4.0.4
+    container_name: node01
+    command: ["mongod", "--replSet", "mongoSet", "--bind_ip_all"]
+    ports:
+      - "30001:27017"
+    networks:
+      - mongoNet
+    volumes:
+      - node01_data:/data/db
+
+  node02:
+    image: mongo:4.0.4
+    container_name: node02
+    command: ["mongod", "--replSet", "mongoSet", "--bind_ip_all"]
+    ports:
+      - "30002:27017"
+    networks:
+      - mongoNet
+    volumes:
+      - node02_data:/data/db
+
+  node03:
+    image: mongo:4.0.4
+    container_name: node03
+    command: ["mongod", "--replSet", "mongoSet", "--bind_ip_all"]
+    ports:
+      - "30003:27017"
+    networks:
+      - mongoNet
+    volumes:
+      - node03_data:/data/db
+
+  # One-shot container that waits for the 3 nodes and runs rs.initiate() once.
+  mongo-setup:
+    image: mongo:4.0.4
+    container_name: mongo-setup
+    depends_on:
+      - node01
+      - node02
+      - node03
+    networks:
+      - mongoNet
+    volumes:
+      - ./mongo-init:/scripts:ro
+    entrypoint: ["bash", "/scripts/init-replica.sh"]
+
+  backend:
+    build: ./backend
+    container_name: backend
+    restart: on-failure
+    depends_on:
+      - mongo-setup
+    ports:
+      - "5000:5000"
+    networks:
+      - mongoNet
+    environment:
+      - MONGO_URI=mongodb://node01:27017,node02:27017,node03:27017/merncrud?replicaSet=mongoSet
+      - PORT=5000
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    networks:
+      - mongoNet
+    environment:
+      - REACT_APP_API_URL=http://localhost:5000/api/items
+    stdin_open: true
+
+networks:
+  mongoNet:
+    driver: bridge
+
+volumes:
+  node01_data:
+  node02_data:
+  node03_data:
